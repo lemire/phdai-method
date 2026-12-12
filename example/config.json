@@ -1,0 +1,41 @@
+{
+  "_comment": "Thesis abstracts, 2015-2026, French and English. Break: public release of ChatGPT (30 November 2022).",
+  "columns": {"id": "doc_id", "time": "year", "text": "text", "lang": "lang", "type": null},
+  "spacy_models": {"en": "en_core_web_md", "fr": "fr_core_news_md"},
+  "annotate_processes": 4,
+  "lemma_fix": {"fr": {"demeure": "demeurer"}},
+  "min_words": {"*": 60},
+  "baseline": [2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022],
+  "transition": [2023],
+  "post": [2024, 2025, 2026],
+  "unit": "university",
+  "covariates": ["degree", "field"],
+  "designs": {
+    "positive_control": {"baseline": [2015, 2016, 2017, 2018, 2019], "post": [2021, 2022, 2023], "exclusions": false},
+    "placebo": {"baseline": [2015, 2016, 2017], "post": [2018, 2019]}
+  },
+  "exclude_lemmas": {
+    "*": ["chatgpt", "gpt", "llm", "openai", "covid", "coronavirus"],
+    "en": ["ai", "artificial", "generative", "pandemic", "lockdown"],
+    "fr": ["ia", "artificiel", "génératif", "pandémie", "pandémique", "confinement", "sanitaire"]
+  },
+  "_exclusion_reasons": {
+    "chatgpt gpt llm openai ai artificial generative ia artificiel génératif": "topical: the texts are increasingly about these tools; their rise says what the texts discuss, not how they are written",
+    "covid coronavirus pandemic lockdown pandémie pandémique confinement sanitaire": "topical: subject of the research after 2020"
+  },
+  "sensitivity": [
+    {"name": "level_recent", "fit": [2020, 2021, 2022], "trend": false}
+  ],
+  "compare": {"column": "degree", "levels": ["phd", "master"], "strata": "field", "min_cell": 20},
+  "bootstrap": 400,
+  "validation": {
+    "fake_breaks": [
+      {"name": "fake2018", "baseline": [2015, 2016, 2017], "post": [2018, 2019]},
+      {"name": "fake2019", "baseline": [2015, 2016, 2017, 2018], "post": [2019]}
+    ],
+    "forecast": {"fit": [2015, 2016, 2017, 2018, 2019], "test": [2020, 2021, 2022]},
+    "random_draws": 100,
+    "resplits": 20
+  },
+  "calibration": {"reference_times": [2021, 2022]}
+}

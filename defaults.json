@@ -1,0 +1,109 @@
+{
+  "columns": {
+    "id": "doc_id",
+    "time": "year",
+    "text": "text",
+    "lang": "lang",
+    "type": null
+  },
+  "default_lang": "en",
+  "spacy_models": {
+    "en": "en_core_web_md",
+    "fr": "fr_core_news_md"
+  },
+  "udpipe_models": {
+    "en": "english-ewt",
+    "fr": "french-gsd"
+  },
+  "annotate_processes": 1,
+  "lemma_fix": {},
+  "min_words": {
+    "*": 50
+  },
+  "baseline": null,
+  "transition": [],
+  "post": null,
+  "unit": null,
+  "covariates": [],
+  "exclude_lemmas": {
+    "*": []
+  },
+  "names_share": 0.5,
+  "excess": {
+    "alpha": 0.01,
+    "min_ratio": 1.25,
+    "min_gap": 0.005,
+    "min_docs": 20
+  },
+  "designs": {},
+  "rolling": {
+    "window": 3,
+    "from": null
+  },
+  "markers": {
+    "alpha": 0.05,
+    "min_ratio": 1.2,
+    "min_gap": 0.002,
+    "max_ratio": 10.0,
+    "exclude_pos": [
+      "PROPN",
+      "NUM",
+      "X",
+      "SYM"
+    ],
+    "style_only": false,
+    "style_pos": [
+      "VERB",
+      "ADJ",
+      "ADV",
+      "ADP",
+      "CCONJ",
+      "SCONJ"
+    ],
+    "pool_types": false
+  },
+  "score": "auto",
+  "density_min_words": 1000,
+  "threshold": {
+    "quantiles": [
+      0.5,
+      0.6,
+      0.7,
+      0.8,
+      0.85,
+      0.9,
+      0.93,
+      0.95,
+      0.97,
+      0.98,
+      0.99
+    ],
+    "max_baseline_pass": 0.5,
+    "z": 1.645
+  },
+  "min_unit_baseline": 10,
+  "periods": {
+    "min_docs": 30,
+    "min_docs_year": 15
+  },
+  "compare": null,
+  "sensitivity": [],
+  "bootstrap": 400,
+  "seed": 20261212,
+  "validation": {
+    "fake_breaks": [],
+    "forecast": null,
+    "random_draws": 100,
+    "frequency_bins": 20,
+    "resplits": 20
+  },
+  "calibration": {
+    "reference_times": null,
+    "fractions": [
+      1.0,
+      0.5,
+      0.25
+    ],
+    "bootstrap": 2000
+  }
+}

@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+example/work/
+example/calibration/work/
+*.Rhistory
+.DS_Store
+models/
+example/work_udpipe/
+example/calibration/calibration.csv

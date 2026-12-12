@@ -1,0 +1,7 @@
+type,lang,design,n_base,n_post,n_tested,n_excess,n_excess_style
+all,en,main,4799,1800,4800,25,20
+all,en,positive_control,2999,1800,4803,1,0
+all,en,placebo,1799,1200,4800,0,0
+all,fr,main,4800,1800,4869,15,10
+all,fr,positive_control,3000,1800,4873,1,0
+all,fr,placebo,1800,1200,4869,0,0
