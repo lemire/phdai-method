@@ -60,7 +60,9 @@
       "CCONJ",
       "SCONJ"
     ],
-    "pool_types": false
+    "pool_types": false,
+    "source": "selected",
+    "lists": {}
   },
   "score": "auto",
   "density_min_words": 1000,

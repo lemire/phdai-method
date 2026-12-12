@@ -369,6 +369,38 @@ texts are written; the others must be removed before the bound is computed.
 4. Rerun until the list contains only style words, or words whose category
    is genuinely uncertain (keep those, and report them).
 
+**Handwritten lists.** Two kinds of lists are written by hand, in the
+config or in text files next to it:
+
+* **Exclusion lists** (`exclude_lemmas`): words removed from every test,
+  such as the tool names and the vocabulary of events (*chatgpt*, *ia*,
+  *pandémie*, *confinement*). Keys: `*` (all text types and languages), a
+  language (`fr`), a text type (`abstract`) or both (`abstract/fr`). Values:
+  a JSON list of lemmas or the name of a `.txt` file. Write the reason of
+  every entry in `_exclusion_reasons` (or as a `#` comment in the file).
+* **Marker lists** (`markers.lists`, same keys): words fixed in advance to
+  serve as markers in section 6, for instance the words reported by earlier
+  studies (Kobak et al., 2025; Liang et al., 2025) or found in another
+  corpus. Values: a list of lemmas (weight 1), a `{lemma: weight}` object,
+  or a `.txt` file.
+
+A `.txt` list has one lemma per line, optionally followed by a weight
+(default 1); `#` starts a comment:
+
+    # markers decided before the analysis, from Kobak et al. (2025)
+    delve       2
+    underscore  2
+    intricate
+    pivotal
+    showcase
+
+Entries must be **lemmas as the annotator produces them** (lower case,
+*underscore* not *underscores*, French *souligner* not *souligne*): a surface
+form never matches. `excess` writes `list_coverage.csv`, which says for every
+listed marker whether it was excluded, tested (found in at least `min_docs`
+texts) and excess in the main design; check it before using a list. Write
+the list before looking at the post period, and report it in full.
+
 **Guarding against researcher degrees of freedom.** Exclusions remove a word
 because of what it is, never because of its effect on the bound. Decide by
 category, apply the same rule in every language and text type, and decide
@@ -411,7 +443,18 @@ q-value < 0.05, ratio ≥ 1.2, gap ≥ 0.002, any part of speech except proper
 nouns, numbers, symbols and "other", minus the exclusions of section 5.
 Each marker gets the weight log(min(r, 10)): a word that multiplies by five
 counts more than one that rises by 20%; the cap keeps a rare word from
-dominating. Option `pool_types`: the markers of all text types of a language
+dominating.
+
+`markers.source` chooses where markers come from: `selected` (default, as
+above), `list` (the handwritten marker list of section 5, identical in both
+folds, with its own weights), or `union` (both; a word in both gets the
+larger weight). A handwritten list is not selected on the data, so it cannot
+inflate the bound through selection; the threshold is still chosen on the
+training fold. It is the natural choice to compare collections or periods
+with one fixed instrument, or to replicate a published list; the selected
+markers are usually sharper for one collection. With weights of 1 and the
+presence score, the score is the number of distinct listed words in the
+text. Option `pool_types`: the markers of all text types of a language
 are pooled (largest weight), so that short texts borrow the power of long
 ones.
 
@@ -700,12 +743,13 @@ shared by R and Python. Keys starting with `_` are comments.
 | `baseline`, `transition`, `post` | required | periods (2.3) |
 | `unit` | none | separate counterfactual per unit (2.4, 6.5) |
 | `covariates` | [] | fixed effects in the counterfactual, reported breakdowns (6.5) |
-| `exclude_lemmas` | {} | exclusions, keys `*`, language, type (5) |
+| `exclude_lemmas` | {} | exclusions: lists or `.txt` files, keys `*`, language, type (5) |
 | `names_share` | 0.5 | share of proper-noun tags that makes a lemma a name (3.2) |
 | `excess` | q < 0.01, r ≥ 1.25, δ ≥ 0.005, ≥ 20 texts | excess lemmas (4.3) |
 | `designs` | {} | controls: baseline, post, `trend`, `step`, `exclusions` (4.4) |
 | `rolling.window` | 3 | rolling counts (4.4) |
 | `markers` | q < 0.05, r ≥ 1.2, δ ≥ 0.002, weight cap 10 | markers (6.2) |
+| `markers.source`, `markers.lists` | `selected`, {} | handwritten marker lists (5, 6.2) |
 | `score` | auto (presence under 1,000 words) | score (6.3) |
 | `threshold` | percentiles 50–99, ≤ 50% of baseline, z = 1.645 | threshold (6.4) |
 | `min_unit_baseline` | 10 | baseline texts per unit and fold (6.5) |

@@ -45,6 +45,7 @@ def load_config(path: str | Path) -> dict:
     with open(path, encoding="utf-8") as f:
         user = json.load(f)
     cfg = _merge(DEFAULTS, {k: v for k, v in user.items() if not k.startswith("_")})
+    cfg["config_dir"] = str(Path(path).resolve().parent)
     for key in ("baseline", "post"):
         if cfg[key] is None:
             raise SystemExit(f"config: '{key}' is required")
@@ -104,8 +105,10 @@ def dropped_lemmas(work: Work, cfg: dict, typ: str, lang: str,
     if not exclusions:
         return names
     ex = cfg["exclude_lemmas"]
-    extra = set(ex.get("*", [])) | set(ex.get(lang, [])) | set(ex.get(typ, [])) \
-        | set(ex.get(f"{typ}/{lang}", []))
+    extra = set()
+    for k in ("*", lang, typ, f"{typ}/{lang}"):
+        if k in ex:     # a list of lemmas, or a .txt file (same format as marker lists)
+            extra |= set(read_word_list(ex[k], cfg))
     return names | extra
 
 
@@ -427,7 +430,54 @@ def model_columns(cfg, extra=()) -> list[str]:
 _POOL: dict = {}
 
 
+def read_word_list(spec, cfg) -> dict[str, float]:
+    """A handwritten list: a {lemma: weight} object, a list of lemmas (weight 1),
+    or the path (relative to the config, ending in .txt) of a text file with one
+    lemma per line, optionally followed by a weight; '#' starts a comment."""
+    if isinstance(spec, dict):
+        items = [(k, float(v)) for k, v in spec.items()]
+    elif isinstance(spec, list) or not str(spec).endswith(".txt"):
+        items = [(k, 1.0) for k in ([spec] if isinstance(spec, str) else spec)]
+    else:
+        items = []
+        path = Path(cfg.get("config_dir", ".")) / spec
+        for line in path.read_text(encoding="utf-8").splitlines():
+            line = line.split("#", 1)[0].strip()
+            if not line:
+                continue
+            parts = line.split()
+            items.append((parts[0], float(parts[1]) if len(parts) > 1 else 1.0))
+    return {k.replace("’", "'").lower(): v for k, v in items}
+
+
+def handwritten_markers(work, cfg, typ, lang) -> dict[str, float]:
+    """The handwritten marker list of a text type (``markers.lists``, keys as in
+    ``min_words``), minus names and exclusions."""
+    spec = per_lang(cfg["markers"]["lists"], typ, lang)
+    if spec is None:
+        return {}
+    drop = dropped_lemmas(work, cfg, typ, lang)
+    return dict(sorted((k, v) for k, v in read_word_list(spec, cfg).items() if k not in drop))
+
+
 def markers_for(work, cfg, typ, lang, train_half, base, post, docs_all=None):
+    """Markers of one training fold, by ``markers.source``: ``selected`` (excess
+    lemmas of the fold), ``list`` (the handwritten list, the same for both folds)
+    or ``union`` (both; a lemma in both gets the larger weight)."""
+    src = cfg["markers"]["source"]
+    hand = handwritten_markers(work, cfg, typ, lang) if src in ("list", "union") else {}
+    if src == "list":
+        return hand
+    sel = selected_markers(work, cfg, typ, lang, train_half, base, post, docs_all)
+    if src == "union":
+        w = dict(sel)
+        for k, v in hand.items():
+            w[k] = max(w.get(k, 0.0), v)
+        return dict(sorted(w.items()))
+    return sel
+
+
+def selected_markers(work, cfg, typ, lang, train_half, base, post, docs_all=None):
     """Markers learned on one fold; with ``pool_types``, the union over the text
     types of the language (largest weight), so short texts borrow power."""
     if not cfg["markers"]["pool_types"]:

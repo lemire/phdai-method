@@ -35,6 +35,32 @@ cmd_excess <- function(cfg_path, workdir, outdir) {
   wcsv(ex[, .(type, lang, lemma, pos, pbar_base, q, p, delta, ratio, qval)],
        file.path(od, "excess_list.csv"))
   print(r$summary)
+  cov <- list_coverage(cfg, work, r$lemmas)
+  if (!is.null(cov)) {
+    wcsv(cov, file.path(od, "list_coverage.csv"))
+    for (g in split(cov, by = c("type", "lang")))
+      cat(sprintf("%s/%s handwritten list: %d lemmas, %d excluded, %d tested, %d excess in the main design\n",
+                  g$type[1], g$lang[1], nrow(g), sum(g$excluded), sum(g$tested), sum(g$excess)))
+  }
+}
+
+list_coverage <- function(cfg, work, lem) {
+  rows <- list()
+  for (tl in text_types(work)) {
+    typ <- tl[1]; lang_ <- tl[2]
+    spec <- per_lang(cfg$markers$lists, typ, lang_)
+    if (is.null(spec)) next
+    w <- read_word_list(spec, cfg)
+    drop <- dropped_lemmas(work, cfg, typ, lang_)
+    m <- lem[lem$type == typ & lem$lang == lang_ & lem$design == "main"]
+    k <- csort(names(w))
+    i <- match(k, m$lemma)
+    rows[[length(rows) + 1]] <- data.table(
+      type = typ, lang = lang_, lemma = k, weight = as.numeric(w[k]), excluded = k %in% drop,
+      tested = !is.na(i), pbar_base = m$pbar_base[i], p = m$p[i], ratio = m$ratio[i],
+      qval = m$qval[i], excess = !is.na(i) & m$excess[i] %in% TRUE)
+  }
+  if (length(rows)) rbindlist(rows) else NULL
 }
 
 prevalence_all <- function(cfg, work) {

@@ -44,6 +44,36 @@ def cmd_excess(cfg_path, workdir, outdir):
     ex[["type", "lang", "lemma", "pos", "pbar_base", "q", "p", "delta", "ratio", "qval"]].to_csv(
         od / "excess_list.csv", index=False, float_format="%.6g")
     print(summ.to_string(index=False))
+    cov = list_coverage(cfg, work, lem)
+    if cov is not None:
+        cov.to_csv(od / "list_coverage.csv", index=False, float_format="%.6g")
+        for (typ, lang), g in cov.groupby(["type", "lang"]):
+            print(f"{typ}/{lang} handwritten list: {len(g)} lemmas, "
+                  f"{int(g['excluded'].sum())} excluded, {int(g['tested'].sum())} tested, "
+                  f"{int(g['excess'].sum())} excess in the main design")
+
+
+def list_coverage(cfg, work, lem):
+    """For each handwritten marker list: is every lemma excluded, tested (found in
+    enough texts), excess in the main design?  To check a list against the
+    annotator's lemmas (a list of surface forms finds nothing)."""
+    rows = []
+    for typ, lang in L.text_types(work):
+        spec = L.per_lang(cfg["markers"]["lists"], typ, lang)
+        if spec is None:
+            continue
+        w = L.read_word_list(spec, cfg)
+        drop = L.dropped_lemmas(work, cfg, typ, lang)
+        m = lem[(lem["type"] == typ) & (lem["lang"] == lang) & (lem["design"] == "main")]
+        m = m.set_index("lemma")
+        for k in sorted(w):
+            r = {"type": typ, "lang": lang, "lemma": k, "weight": w[k], "excluded": k in drop,
+                 "tested": k in m.index}
+            for c in ("pbar_base", "p", "ratio", "qval"):
+                r[c] = m.at[k, c] if k in m.index else float("nan")
+            r["excess"] = bool(m.at[k, "excess"]) if k in m.index else False
+            rows.append(r)
+    return pd.DataFrame(rows) if rows else None
 
 
 def _prevalence(cfg, work, rng):

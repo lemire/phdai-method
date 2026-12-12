@@ -79,7 +79,16 @@ Each step writes files; nothing is kept in memory between steps. Replace
    config, with the reason in `_exclusion_reasons`. Rerun step 3. Rules:
    exclude by category, never because of the effect on the bound; same rules
    in every language; record everything. When the category of a word is
-   genuinely uncertain, keep it and tell the human.
+   genuinely uncertain, keep it and tell the human. Exclusions can live in
+   `.txt` files (one lemma per line, `#` comments): METHOD.md §5.
+
+   **Handwritten marker lists.** If the human gives a list of marker words
+   (from a published study, another corpus, their own judgement), put it in
+   `markers.lists` (or a `.txt` file) and set `markers.source` to `list` (the
+   list only) or `union` (list + selected markers). Convert every word to the
+   annotator's lemma (*underscores* → *underscore*), then read
+   `list_coverage.csv` after `excess`: entries that are excluded or not tested
+   do nothing. Fix the list before looking at the bound.
 
 5. **Bound.** `python python/run.py prevalence CONFIG WORKDIR OUT` →
    `prevalence.csv` (bound, interval, observed and expected rates for every

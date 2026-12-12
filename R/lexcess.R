@@ -48,6 +48,7 @@ load_config <- function(path) {
   user <- read_json_file(path)
   user <- user[!startsWith(names(user), "_")]
   cfg <- .merge(defaults, user)
+  cfg$config_dir <- dirname(normalizePath(path))
   for (k in c("baseline", "post")) if (is.null(cfg[[k]])) stop("config: '", k, "' is required")
   for (k in c("baseline", "post", "transition")) cfg[[k]] <- as.integer(unlist(cfg[[k]]))
   cfg
@@ -105,8 +106,10 @@ dropped_lemmas <- function(work, cfg, typ, lang, exclusions = TRUE) {
   names <- m[prop / tot > cfg$names_share, lemma]
   if (!exclusions) return(names)
   ex <- cfg$exclude_lemmas
-  unique(c(names, unlist(ex[["*"]]), unlist(ex[[lang]]), unlist(ex[[typ]]),
-           unlist(ex[[paste0(typ, "/", lang)]])))
+  extra <- character(0)
+  for (k in c("*", lang, typ, paste0(typ, "/", lang)))
+    if (!is.null(ex[[k]]) && length(ex[[k]])) extra <- c(extra, names(read_word_list(ex[[k]], cfg)))
+  unique(c(names, extra))
 }
 
 majority_pos <- function(work, lang) {
@@ -386,7 +389,45 @@ model_columns <- function(cfg, extra = character(0)) {
 
 .POOL <- new.env()
 
+read_word_list <- function(spec, cfg) {
+  if (is.list(spec) && !is.null(names(spec))) {
+    w <- vapply(spec, as.numeric, numeric(1))
+  } else if (is.list(spec) || length(spec) != 1 || !grepl("\\.txt$", spec)) {
+    w <- setNames(rep(1, length(unlist(spec))), unlist(spec))
+  } else {
+    path <- file.path(if (is.null(cfg$config_dir)) "." else cfg$config_dir, spec)
+    lines <- trimws(sub("#.*$", "", readLines(path, encoding = "UTF-8")))
+    lines <- lines[nzchar(lines)]
+    parts <- strsplit(lines, "[[:space:]]+")
+    w <- setNames(vapply(parts, function(p) if (length(p) > 1) as.numeric(p[2]) else 1, 0),
+                  vapply(parts, `[`, "", 1))
+  }
+  names(w) <- tolower(gsub("\u2019", "'", names(w)))
+  w
+}
+
+handwritten_markers <- function(work, cfg, typ, lang) {
+  spec <- per_lang(cfg$markers$lists, typ, lang)
+  if (is.null(spec)) return(numeric(0))
+  w <- read_word_list(spec, cfg)
+  w <- w[!(names(w) %in% dropped_lemmas(work, cfg, typ, lang))]
+  w[csort(names(w))]
+}
+
 markers_for <- function(work, cfg, typ, lang, train_half, base, post, docs_all = NULL) {
+  src <- cfg$markers$source
+  hand <- if (src %in% c("list", "union")) handwritten_markers(work, cfg, typ, lang) else numeric(0)
+  if (src == "list") return(hand)
+  sel <- selected_markers(work, cfg, typ, lang, train_half, base, post, docs_all)
+  if (src == "union") {
+    w <- sel
+    for (l in names(hand)) w[l] <- max(if (is.na(w[l])) 0 else w[l], hand[[l]])
+    return(w[csort(names(w))])
+  }
+  sel
+}
+
+selected_markers <- function(work, cfg, typ, lang, train_half, base, post, docs_all = NULL) {
   if (!isTRUE(cfg$markers$pool_types)) {
     d <- if (is.null(docs_all)) eligible(work, cfg, typ, lang) else docs_all
     return(select_markers(work, cfg, d[half == train_half], typ, lang, base, post))
