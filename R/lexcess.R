@@ -70,7 +70,30 @@ load_work <- function(workdir) {
   lpos <- fread(file.path(workdir, "lemma_pos.csv"), colClasses = list(character = "lemma"),
                 na.strings = NULL, encoding = "UTF-8")
   setkey(inc, doc_id)
-  list(docs = docs, inc = inc, lpos = lpos)
+  check_halves(docs)
+  list(docs = docs, inc = inc, lpos = lpos, token = new_token())
+}
+
+.TOKEN <- new.env()
+new_token <- function() {
+  .TOKEN$n <- if (is.null(.TOKEN$n)) 1L else .TOKEN$n + 1L
+  .TOKEN$n
+}
+
+lexcess_warn <- function(msg) message("warning: ", msg)
+
+check_halves <- function(docs) {
+  bad <- is.na(docs$half) | !(docs$half %in% c(0, 1))
+  if (any(bad)) stop(sprintf("half must be 0 or 1: %d texts have another value (e.g. '%s')",
+                             sum(bad), docs$doc_id[which(bad)[1]]))
+}
+
+# The same corpus with another fold assignment (named vector doc_id -> 0 or 1).
+with_halves <- function(work, halves) {
+  d <- copy(work$docs)
+  d[, half := as.integer(halves[doc_id])]
+  check_halves(d)
+  list(docs = d, inc = work$inc, lpos = work$lpos, token = new_token())
 }
 
 csort <- function(x) sort(x, method = "radix")      # byte (code point) order, as in Python
@@ -363,12 +386,12 @@ choose_threshold <- function(cfg, s, t, units, Z, base, post) {
   is_base <- t %in% base
   cands <- csort(unique(c(0, sapply(unlist(th$quantiles),
                                     function(q) round(quantile7(s[is_base], q), ROUND)))))
-  best <- -Inf; best_c <- cands[1]
+  best <- -Inf; best_c <- NULL
   folds <- rep(0L, length(s))
   for (c in cands) {
     I <- as.numeric(s > c)
     hb <- mean(I[is_base])
-    if (hb > th$max_baseline_pass || hb == 0) next
+    if (hb > th$max_baseline_pass) next
     h <- fit_h(I, t, base, units, folds, Z, TRUE, cfg$min_unit_baseline)
     is_post <- t %in% post & is.finite(h)
     if (!any(is_post)) next
@@ -432,7 +455,8 @@ selected_markers <- function(work, cfg, typ, lang, train_half, base, post, docs_
     d <- if (is.null(docs_all)) eligible(work, cfg, typ, lang) else docs_all
     return(select_markers(work, cfg, d[half == train_half], typ, lang, base, post))
   }
-  key <- paste(lang, train_half, paste(base, collapse = ","), paste(post, collapse = ","))
+  key <- paste(work$token, lang, train_half, paste(base, collapse = ","),
+               paste(post, collapse = ","))
   if (is.null(.POOL[[key]])) {
     w <- numeric(0)
     for (tl in text_types(work)) {
@@ -452,19 +476,32 @@ cross_fit <- function(work, cfg, typ, lang, base = NULL, post = NULL, fit_times 
   if (is.null(post)) post <- cfg$post
   if (is.null(fit_times)) fit_times <- base
   if (is.null(docs)) docs <- eligible(work, cfg, typ, lang)
+  check_halves(docs)
+  if (isTRUE(cfg$markers$pool_types) && is.null(markers_fn)) {
+    ref <- work$docs$half[match(docs$doc_id, work$docs$doc_id)]
+    if (any(ref != docs$half)) stop("pool_types: docs must carry the folds of work (use with_halves)")
+  }
   mode <- score_mode(cfg, docs)
   cols <- model_columns(cfg)
   parts <- list(); mks <- list()
   for (train_half in 0:1) {
     train <- docs[half == train_half]
-    test <- copy(docs[half != train_half])
+    test <- copy(docs[half == 1L - train_half])
     w <- if (!is.null(markers_fn)) markers_fn(train_half, train) else
       markers_for(work, cfg, typ, lang, train_half, base, post, docs)
-    if (!length(w)) next
+    if (!length(w)) {
+      lexcess_warn(sprintf("%s/%s: no marker on training fold %d: no bound", typ, lang, train_half))
+      return(NULL)
+    }
     w <- w[csort(names(w))]
     s_tr <- scores(work, train, w, mode)
     c <- choose_threshold(cfg, s_tr, as.numeric(train$time), unit_array(cfg, train),
                           dummies(train, cols), fit_times, post)
+    if (is.null(c)) {
+      lexcess_warn(sprintf("%s/%s: no admissible threshold on training fold %d: no bound",
+                           typ, lang, train_half))
+      return(NULL)
+    }
     test[, score := scores(work, test, w, mode)]
     test[, I := as.numeric(score > c)]
     test[, fold := 1L - train_half]
@@ -473,7 +510,6 @@ cross_fit <- function(work, cfg, typ, lang, base = NULL, post = NULL, fit_times 
     mks[[length(mks) + 1]] <- data.table(lemma = names(w), weight = as.numeric(w),
                                          train_half = train_half, threshold = c, mode = mode)
   }
-  if (!length(parts)) return(NULL)
   df <- rbindlist(parts)
   df <- df[order(doc_id, method = "radix")]
   list(df = df, markers = rbindlist(mks))

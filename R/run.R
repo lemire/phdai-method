@@ -205,13 +205,14 @@ cmd_validate <- function(cfg_path, workdir, outdir) {
     # 4. repeated random splits
     bs <- numeric(0)
     for (k in seq_len(val$resplits)) {
-      d2 <- copy(docs)
-      d2[, half := sample.int(2, .N, replace = TRUE) - 1L]
-      rm(list = ls(.POOL), envir = .POOL)
-      f2 <- cross_fit(work, cfg, typ, lang, docs = d2)
-      bs <- c(bs, pooled_bound(cfg, f2$df, cfg$post, cfg$baseline))
+      # a new fold for every text of the corpus (all text types: pooled markers
+      # and the texts of one document must follow the same split)
+      ids <- csort(work$docs$doc_id)
+      w2 <- with_halves(work, setNames(sample.int(2, length(ids), replace = TRUE) - 1L, ids))
+      f2 <- cross_fit(w2, cfg, typ, lang)
+      bs <- c(bs, if (is.null(f2)) NA else pooled_bound(cfg, f2$df, cfg$post, cfg$baseline))
     }
-    rm(list = ls(.POOL), envir = .POOL)
+    bs <- bs[is.finite(bs)]
     q <- quantile(bs, c(0.025, 0.975), names = FALSE)
     rows[[length(rows) + 1]] <- data.table(test = "resplit", type = typ, lang = lang,
                                            kind = "summary", label = "splits", bound = median(bs),
@@ -243,6 +244,7 @@ cmd_calibrate <- function(cfg_path, workdir, calwork, outdir) {
     cd <- cal$docs[cal$docs$type == typ & cal$docs$lang == lang_]
     if (!nrow(cd)) next
     cf <- cross_fit(work, cfg, typ, lang)
+    if (is.null(cf)) next
     df <- cf$df; mk <- cf$markers
     mode <- mk$mode[1]
     W <- lapply(0:1, function(h) { m <- mk[train_half == h]; setNames(m$weight, m$lemma) })

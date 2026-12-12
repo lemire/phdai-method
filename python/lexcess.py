@@ -26,6 +26,11 @@ from scipy import stats
 DEFAULTS = json.loads((Path(__file__).resolve().parent.parent / "defaults.json")
                       .read_text(encoding="utf-8"))
 
+def warn(msg: str) -> None:
+    import sys
+    print(f"warning: {msg}", file=sys.stderr)
+
+
 ROUND = 10          # scores are rounded so that R and Python compare them identically
 
 
@@ -60,8 +65,26 @@ def per_lang(d: dict, typ: str, lang: str, default=None):
     return default
 
 
+_TOKENS = iter(range(1, 1 << 62))
+
+
+def check_halves(docs: pd.DataFrame) -> None:
+    """Every text must be in fold 0 or 1 (a missing or other value would be
+    scored twice or never)."""
+    bad = ~docs["half"].isin([0, 1])
+    if bad.any():
+        raise SystemExit(f"half must be 0 or 1: {int(bad.sum())} texts have another value "
+                         f"(e.g. {docs.loc[bad, 'doc_id'].iloc[0]!r})")
+
+
 class Work:
-    def __init__(self, workdir: str | Path):
+    """The tables of one annotated corpus.  ``token`` identifies the corpus and
+    its fold assignment in caches."""
+
+    def __init__(self, workdir: str | Path | None = None):
+        self.token = next(_TOKENS)
+        if workdir is None:
+            return
         w = Path(workdir)
         self.docs = pd.read_csv(w / "docs.csv", dtype={"doc_id": str}, keep_default_na=False,
                                 na_values=[""])
@@ -71,6 +94,17 @@ class Work:
                                keep_default_na=False)
         self.lpos = pd.read_csv(w / "lemma_pos.csv", dtype={"lemma": str},
                                 keep_default_na=False)
+        check_halves(self.docs)
+
+
+def with_halves(work: Work, halves: dict) -> Work:
+    """The same corpus with another fold assignment ({doc_id: 0 or 1} for every text)."""
+    w = Work()
+    w.inc, w.lpos = work.inc, work.lpos
+    w.docs = work.docs.copy()
+    w.docs["half"] = w.docs["doc_id"].map(halves)
+    check_halves(w.docs)
+    return w
 
 
 def text_types(work: Work) -> list[tuple[str, str]]:
@@ -399,12 +433,12 @@ def choose_threshold(cfg, s, t, units, Z, base, post) -> float:
     is_base = np.isin(t, base)
     cands = sorted(set([0.0] + [round(quantile7(s[is_base], q), ROUND)
                                 for q in th["quantiles"]]))
-    best, best_c = -np.inf, cands[0]
+    best, best_c = -np.inf, None
     folds = np.zeros(len(s), dtype=int)
     for c in cands:
         I = (s > c).astype(float)
         hb = I[is_base].mean()
-        if hb > th["max_baseline_pass"] or hb == 0:
+        if hb > th["max_baseline_pass"]:
             continue
         h = fit_h(I, t, base, units, folds, Z, True, cfg["min_unit_baseline"])
         is_post = np.isin(t, post) & np.isfinite(h)
@@ -416,7 +450,7 @@ def choose_threshold(cfg, s, t, units, Z, base, post) -> float:
         b -= th["z"] * se
         if b > best:
             best, best_c = b, c
-    return best_c
+    return best_c          # None: no admissible threshold
 
 
 def model_columns(cfg, extra=()) -> list[str]:
@@ -483,7 +517,7 @@ def selected_markers(work, cfg, typ, lang, train_half, base, post, docs_all=None
     if not cfg["markers"]["pool_types"]:
         d = eligible(work, cfg, typ, lang) if docs_all is None else docs_all
         return select_markers(work, cfg, d[d["half"] == train_half], typ, lang, base, post)
-    key = (id(work), lang, train_half, tuple(base), tuple(post), id(cfg))
+    key = (work.token, lang, train_half, tuple(base), tuple(post), id(cfg))
     if key not in _POOL:
         w: dict[str, float] = {}
         for typ2, lang2 in text_types(work):
@@ -501,24 +535,35 @@ def cross_fit(work, cfg, typ, lang, base=None, post=None, fit_times=None,
               markers_fn=None, docs=None):
     """Markers and threshold learned on one fold, indicator I computed on the
     other, then the folds swapped.  Returns (table of every eligible text with
-    its fold, score and I; marker table)."""
+    its fold, score and I; marker table), or (None, None) if either fold yields
+    no marker or no admissible threshold: every text must be measured once."""
     base = base or cfg["baseline"]
     post = post or cfg["post"]
     fit_times = fit_times or base
     docs = eligible(work, cfg, typ, lang) if docs is None else docs
+    check_halves(docs)
+    if cfg["markers"]["pool_types"] and markers_fn is None:
+        # pooled markers are selected on the folds of ``work``: ``docs`` must agree
+        ref = work.docs.set_index("doc_id")["half"]
+        if (docs["doc_id"].map(ref) != docs["half"]).any():
+            raise SystemExit("pool_types: docs must carry the folds of work (use with_halves)")
     mode = score_mode(cfg, docs)
     cols = model_columns(cfg)
     parts, mks = [], []
     for train_half in (0, 1):
         train = docs[docs["half"] == train_half].reset_index(drop=True)
-        test = docs[docs["half"] != train_half].reset_index(drop=True)
+        test = docs[docs["half"] == 1 - train_half].reset_index(drop=True)
         w = markers_fn(train_half, train) if markers_fn else \
             markers_for(work, cfg, typ, lang, train_half, base, post, docs)
         if not w:
-            continue
+            warn(f"{typ}/{lang}: no marker on training fold {train_half}: no bound")
+            return None, None
         s_tr = scores(work, train, w, mode)
         c = choose_threshold(cfg, s_tr, train["time"].to_numpy(float), unit_array(cfg, train),
                              dummies(train, cols), fit_times, post)
+        if c is None:
+            warn(f"{typ}/{lang}: no admissible threshold on training fold {train_half}: no bound")
+            return None, None
         te = test.copy()
         te["score"] = scores(work, test, w, mode)
         te["I"] = (te["score"] > c).astype(float)
@@ -527,8 +572,6 @@ def cross_fit(work, cfg, typ, lang, base=None, post=None, fit_times=None,
         parts.append(te)
         mks.append(pd.DataFrame({"lemma": list(w), "weight": list(w.values()),
                                  "train_half": train_half, "threshold": c, "mode": mode}))
-    if not parts:
-        return None, None
     df = pd.concat(parts, ignore_index=True).sort_values("doc_id").reset_index(drop=True)
     return df, pd.concat(mks, ignore_index=True)
 

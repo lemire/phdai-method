@@ -225,14 +225,16 @@ def cmd_validate(cfg_path, workdir, outdir):
         # 4. repeated random splits: the whole procedure on new folds
         bs = []
         for k in range(1, val["resplits"] + 1):
+            # a new fold for every text of the corpus (all text types: pooled markers
+            # and the texts of one document must follow the same split)
             r2 = np.random.default_rng([cfg["seed"], k])
-            d2 = docs.copy()
-            d2["half"] = r2.integers(0, 2, len(d2))
-            L._POOL.clear()
-            df, _ = L.cross_fit(work, cfg, typ, lang, docs=d2)
-            bs.append(_pooled(cfg, df, cfg["post"], cfg["baseline"]))
-        L._POOL.clear()
+            ids = sorted(work.docs["doc_id"])
+            w2 = L.with_halves(work, dict(zip(ids, r2.integers(0, 2, len(ids)).tolist())))
+            df, _ = L.cross_fit(w2, cfg, typ, lang)
+            bs.append(_pooled(cfg, df, cfg["post"], cfg["baseline"]) if df is not None
+                      else np.nan)
         arr = np.array(bs, dtype=float)
+        arr = arr[np.isfinite(arr)]
         rows.append({"test": "resplit", "type": typ, "lang": lang, "kind": "summary",
                      "label": "splits", "bound": float(np.median(arr)),
                      "lo": float(np.quantile(arr, 0.025)), "hi": float(np.quantile(arr, 0.975)),
@@ -259,6 +261,8 @@ def cmd_calibrate(cfg_path, workdir, calwork, outdir):
         if cd.empty:
             continue
         df, mk = L.cross_fit(work, cfg, typ, lang)
+        if df is None:
+            continue
         mode = mk["mode"].iloc[0]
         W = {h: dict(zip(g["lemma"], g["weight"])) for h, g in mk.groupby("train_half")}
         C = {h: float(g["threshold"].iloc[0]) for h, g in mk.groupby("train_half")}

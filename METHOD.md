@@ -252,7 +252,8 @@ for concordances).
 
 **Folds.** Every text gets a fold, 0 or 1, independent of its content: the
 parity of the first byte of the MD5 digest of its id, or a `half` column
-supplied in the input (e.g. the parity of a repository record number). If a
+supplied in the input (e.g. the parity of a repository record number). Every
+text must be in fold 0 or 1: any other or missing value is refused. If a
 document contributes several texts (abstract and body), give them the same
 fold (a `half` column computed from the document id, not the text id), so that
 no document is used both to choose markers and to measure them.
@@ -319,7 +320,7 @@ a handful compatible with a 1% false discovery rate) is expected.
 
 **Rolling counts.** For each year, the number of excess lemmas against the
 three years before it (no trend). It dates the change: in the example, zero
-in every year to 2023, then 9, 22 and 11 in English and 2, 3 and 43 in
+in every year to 2023, then 9, 22 and 11 in English and 2, 3 and 42 in
 French in 2024–2026.
 
 ### 4.5 Changes of format
@@ -429,7 +430,10 @@ texts are split into two folds (section 3.2):
 1. on fold A, select the markers (6.2) and the threshold (6.4);
 2. on fold B, compute the indicator with them and the counterfactual (6.5);
 3. swap the folds, and pool the two held-out folds: every text is measured
-   exactly once, by markers and a threshold chosen without it.
+   exactly once, by markers and a threshold chosen without it. If either
+   training fold yields no marker or no admissible threshold (6.4), no bound
+   is computed for that text type (a warning says why): a bound on half the
+   texts would not be the bound of the collection.
 
 When groups are compared (section 7), markers and thresholds are common to
 all groups (one selection on the pooled training fold); otherwise a
@@ -472,7 +476,9 @@ The indicator is *I* = 1 if the score exceeds a threshold *c*. Candidates:
 admissible if between 0% and 50% of the baseline texts exceed it (when *h* is
 close to 1 the division by 1 − *h* amplifies noise, and markers selected on
 the training fold make low thresholds look better there than on held-out
-texts). Among admissible candidates, choose the one that maximises the
+texts). A candidate that no baseline text exceeds (0%) is admissible. If no
+candidate is admissible, there is no threshold and no bound (6.1). Among
+admissible candidates, choose the one that maximises the
 one-sided 95% lower confidence limit of the pooled post bound on the training
 fold (bound − 1.645 × its approximate standard error), so that the choice
 favours precise as well as large bounds.
@@ -602,9 +608,12 @@ shows; the real bound should be far above all of them (`share_above_real`
 = 0).
 
 **Repeated splits**: the whole procedure is rerun on 20 (or more) random
-splits into folds. The spread of the pooled bound across splits is the
-uncertainty the bootstrap leaves out; report its median and 95% range
-beside the main result.
+splits of the whole corpus into folds (every text type follows the same
+split). The spread of the pooled bound across splits is the uncertainty the
+bootstrap leaves out; report its median and 95% range beside the main
+result, and the number of splits that gave a bound (`n`): a split in which
+a training fold yields no marker gives none (6.1), and many such splits mean
+the signal is too weak to rely on.
 
 ### 8.7 Sensitivity counterfactuals
 

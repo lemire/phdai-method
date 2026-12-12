@@ -83,7 +83,7 @@ Excess lemmas, with the share of abstracts containing them (baseline mean →
 
 Rolling counts (`excess_rolling.csv`, each year against the three before
 it): zero excess lemmas every year from 2018 to 2023 in both languages;
-then 9, 22, 11 (English) and 2, 3, 43 (French) in 2024, 2025, 2026.
+then 9, 22, 11 (English) and 2, 3, 42 (French) in 2024, 2025, 2026.
 
 Curation. Concordances (`run.py kwic`) were read for the words that were
 not plainly style words. *Exceed* ("significantly exceeding the values
@@ -136,7 +136,7 @@ No difference is detectable with this sample.
 | Forecast 2020–2022 (trend fitted on 2015–2019) | **0.12 [0.04, 0.20]** | −0.09 [−0.18, −0.02] | ~0 |
 | Random markers, 100 draws (median, 95% range) | 0.00 [−0.05, 0.05] | 0.00 [−0.02, 0.05] | far below the real bound |
 | Real bound above every random draw | yes | yes | yes |
-| Repeated splits, 20 (median, 95% range) | 0.43 [0.35, 0.48] | 0.19 [0.14, 0.27] | close to the main bound |
+| Repeated splits, 20 (median, 95% range) | 0.42 [0.36, 0.47] | 0.19 [0.13, 0.28] (19 splits) | close to the main bound |
 
 Reading. The procedure does not manufacture bounds from ordinary drift
 (fake breaks, random markers). The forecast test is the one that fails in
@@ -147,6 +147,9 @@ recent-level counterfactual, which does not extrapolate a trend, gives a
 similar bound (0.42), which is reassuring for the main result, but this
 uncertainty belongs in any report. The fake break 2018 in English is
 strongly negative for the same reason (a three-year trend extrapolated).
+In French, one of the 20 random splits selected no marker on one training
+fold and gave no bound: with 2 to 5 markers per fold, the French indicator is
+close to the limit of what this sample supports.
 
 ### Calibration (`calibration.csv`, `calibration/`)
 
